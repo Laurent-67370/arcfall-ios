@@ -1,6 +1,6 @@
 {
   "name": "arcfall-ios",
-  "version": "1.101.0",
+  "version": "1.111.0",
   "private": true,
   "description": "Arcfall pour iPhone et iPad : la version web embarquée dans une app iOS avec Capacitor.",
   "scripts": {

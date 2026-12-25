@@ -9,15 +9,14 @@ le jeu est dans l'app et se joue hors ligne, en plein écran et en paysage.
 ## État
 
 Phase de test, sans compte Apple Developer : GitHub compile un **IPA non signé**, que les testeurs installent avec
-**LiveContainer**, SideStore ou AltStore. Version du jeu embarquée : **1.101**.
-La version Safari est plus récente (**1.111**) : quatorze voies hautes, un second niveau en vaisseau (6-2) et une correction du
-chargement des secteurs 3 et 4, qui pouvait figer certains téléphones Android. L'application les recevra à sa prochaine mise à jour.
+**LiveContainer**, SideStore ou AltStore. Version du jeu embarquée : **1.111**.
 
 Par rapport à la version Android, il n'y a ni classements en ligne ni succès Google Play Jeux.
 La partie jouée dans Safari ne suit pas toute seule : la copier avec *Options → Transférer ma partie*.
 
 ## Nouveautés
 
+- **1.111** : quatorze voies hautes au-dessus des niveaux, un second niveau en vaisseau (6-2) avec son gardien, et une correction du chargement des secteurs 3 et 4, qui pouvait figer certains appareils.
 - **1.101** : l'image remplit l'écran de l'iPad et de l'iPhone ; cinq nouveaux niveaux, de 1-2 à 5-2, chacun avec son mini-boss.
 - **1.95** : première version de test.
 
