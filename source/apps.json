@@ -18,6 +18,15 @@
       "category": "games",
       "versions": [
         {
+          "version": "1.101",
+          "buildVersion": "7",
+          "date": "2026-12-25T17:51:33Z",
+          "localizedDescription": "The picture now fills the whole screen on iPad and iPhone. Five new levels, 1-2 to 5-2, each with its own setting and a new mini-boss.",
+          "downloadURL": "https://github.com/Laurent-67370/arcfall-ios/releases/download/v1.101/arcfall-ios.ipa",
+          "size": 871694,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "1.95",
           "buildVersion": "4",
           "date": "2026-12-25T09:49:55Z",
