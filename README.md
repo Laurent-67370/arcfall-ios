@@ -1,6 +1,6 @@
 # Arcfall pour iPhone et iPad
 
-*An unofficial test build of Arcfall, a retro run and gun, for iPhone and iPad. Free, no ads, plays offline, English and French.*
+*An unsigned test build of Arcfall, a retro run and gun, for iPhone and iPad. Free, no ads, plays offline, English and French.*
 
 Version iOS d'**Arcfall**. L'app embarque la [version web](https://laurent-67370.github.io/arcfall/)
 (dépôt [arcfall](https://github.com/Laurent-67370/arcfall)) avec [Capacitor](https://capacitorjs.com) :
@@ -14,7 +14,16 @@ Phase de test, sans compte Apple Developer : GitHub compile un **IPA non signé*
 Par rapport à la version Android, il n'y a ni classements en ligne ni succès Google Play Jeux.
 La partie jouée dans Safari ne suit pas toute seule : la copier avec *Options → Transférer ma partie*.
 
+## Nouveautés
+
+- **1.101** : l'image remplit l'écran de l'iPad et de l'iPhone ; cinq nouveaux niveaux, de 1-2 à 5-2, chacun avec son mini-boss.
+- **1.95** : première version de test.
+
 ## Installer / Install
+
+**Le plus simple, sans l'application** : ouvrir <https://laurent-67370.github.io/arcfall/> dans Safari, puis
+*Partager → Sur l'écran d'accueil*. C'est le même jeu, avec une icône et en plein écran. L'application ci-dessous sert surtout à
+jouer hors ligne, et s'adresse aux habitués de l'installation hors App Store.
 
 **LiveContainer**
 
