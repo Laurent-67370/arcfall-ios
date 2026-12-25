@@ -18,6 +18,15 @@
       "category": "games",
       "versions": [
         {
+          "version": "1.111",
+          "buildVersion": "14",
+          "date": "2026-12-25T22:37:37Z",
+          "localizedDescription": "Fourteen high roads to explore above the levels, a second ship level (6-2) with its own guardian, and a fix for a freeze when entering sectors 3 and 4 on some devices.",
+          "downloadURL": "https://github.com/Laurent-67370/arcfall-ios/releases/download/v1.111/arcfall-ios.ipa",
+          "size": 877863,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "1.101",
           "buildVersion": "7",
           "date": "2026-12-25T17:51:33Z",
