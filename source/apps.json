@@ -1,0 +1,37 @@
+{
+  "name": "Arcfall",
+  "identifier": "io.github.laurent67370.arcfall.source",
+  "subtitle": "Retro run and gun",
+  "description": "Test builds of Arcfall for iPhone and iPad (unsigned IPA, signed by SideStore or AltStore with your own Apple ID).",
+  "iconURL": "https://raw.githubusercontent.com/Laurent-67370/arcfall-ios/main/source/icon.png",
+  "website": "https://github.com/Laurent-67370/arcfall-ios",
+  "tintColor": "#FF8A3D",
+  "apps": [
+    {
+      "name": "Arcfall",
+      "bundleIdentifier": "io.github.laurent67370.arcfall",
+      "developerName": "Laurent-67370",
+      "subtitle": "Retro run and gun: 6 sectors, 6 giant bosses",
+      "localizedDescription": "A run and gun in the spirit of the 16-bit classics: six sectors to explore, six giant bosses, four weapons, an electric arc, hidden galleries, a workshop to upgrade your armor, 24 achievements and 24 archives. Challenges: daily run, survival, boss rush and speedrun. Touch or controller. Free, no ads, no account, plays offline. English and French.",
+      "iconURL": "https://raw.githubusercontent.com/Laurent-67370/arcfall-ios/main/source/icon.png",
+      "tintColor": "#FF8A3D",
+      "category": "games",
+      "versions": [
+        {
+          "version": "1.95",
+          "buildVersion": "4",
+          "date": "2026-12-25T09:49:55Z",
+          "localizedDescription": "First iOS test build: the full game, playable offline, full screen in landscape, with touch buttons or a controller.",
+          "downloadURL": "https://github.com/Laurent-67370/arcfall-ios/releases/download/v1.95/arcfall-ios.ipa",
+          "size": 859824,
+          "minOSVersion": "16.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}
