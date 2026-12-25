@@ -1,0 +1,11 @@
+{
+  "appId": "io.github.laurent67370.arcfall",
+  "appName": "Arcfall",
+  "webDir": "www",
+  "backgroundColor": "#05030c",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "backgroundColor": "#05030c"
+  }
+}

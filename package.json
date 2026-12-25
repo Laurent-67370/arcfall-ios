@@ -1,0 +1,17 @@
+{
+  "name": "arcfall-ios",
+  "version": "1.95.0",
+  "private": true,
+  "description": "Arcfall pour iPhone et iPad : la version web embarquée dans une app iOS avec Capacitor.",
+  "scripts": {
+    "sync-web": "bash scripts/sync-web.sh",
+    "ios": "npx cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "9.2.0",
+    "@capacitor/ios": "9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.0"
+  }
+}
