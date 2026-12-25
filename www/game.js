@@ -217,6 +217,7 @@ const Music = (() => {
     pass3: song(NEON_S, 'DIABDCAB', 134, { tr: -5, wave: 'sawtooth', arpW: 'square', cut: 1900, grit: 1, fig: [0, 0, 1, 0, 2, 0, 3, 1] }),
     pass4: song(STAGE, 'CABDCAB', 112, { tr: 5, wave: 'triangle', arpW: 'square', cut: 3600, bell: 1, fig: [0, 2, 1, 3, 2, 4, 3, 1] }),
     pass5: song(VOID_S, 'CIABCDAB', 132, { tr: 3, wave: 'triangle', arpW: 'sawtooth', cut: 4000, bell: 1, fig: [0, 1, 2, 4, 3, 2, 1, 2] }),
+    pass6: song(VOID_S, 'IDABCBDA', 140, { tr: -4, wave: 'square', arpW: 'triangle', cut: 3600, bell: 1, fig: [0, 3, 1, 2, 4, 2, 3, 1] }),
     boss: song(BOSS, 'CABACB', 150, { grit: 1 }),
     boss2: song(BOSS2, 'CABCAB', 146, { tr: -2, wave: 'square', grit: 1 }),
     boss3: song(BOSS3, 'CABACB', 156, { grit: 1 }),
@@ -510,6 +511,7 @@ function buildLevel() {
   if (LV.deep) rect(0, 44, LW, LH - 44, ROCK);
   LV.build();
   if (LV.deep) { inDeep = true; LV.deep.forEach((q, i) => deepZone(WELLS[i * 2], WELLS[i * 2 + 1], ...q)); inDeep = false; } // après tout le reste : les numéros des parties enregistrées ne bougent pas
+  if (LV.sky) { inDeep = true; for (const q of LV.sky) skyZone(...q); inDeep = false; }
   // on recadre la carte à la largeur réelle du secteur
   const w = ARENA + 30, m2 = new Uint8Array(w * LH), b2 = new Uint8Array(w * LH);
   for (let y = 0; y < LH; y++) { m2.set(map.subarray(y * LW, y * LW + w), y * w); b2.set(bgmap.subarray(y * LW, y * LW + w), y * w); }
@@ -571,6 +573,38 @@ function deepZone(A, B, name, rooms) {
     if (!right) { D.route.splice(at + add, 0, ...pts.reverse()); add += pts.length; }
     else D.back = (D.back || []).concat([[D.route[at + add - 1], pts.slice().reverse()]]);
   }
+}
+
+// voie haute : une route d'îles et de ruines au-dessus du parcours, prise et quittée librement par des souffles suspendus
+// salle : [type, largeur, ennemis, options] ; largeurs minimales, étirées pour remplir la route. i : îles, r : ruine à deux étages, g : grande île, b : passerelles, t : tour, v : saut dans le vent
+function skyZone(name, from, to, rooms) {
+  const D = { sky: true, x: from, y: 0, w: to - from, h: 0, found: false, name, route: [], boxes: [], lifts: [] }, wp = (x, y) => D.route.push([x, y]); DEEPS.push(D);
+  const top = Array.from({ length: LW }, (_, x) => { let y = 0; while (y < 44 && !tget(x, y)) y++; return y; });
+  const flat = x => [0, 1, 2].every(i => top[x + i] === top[x] && isSolid(tget(x + i, top[x]))); // sol plat et sûr, large de trois tuiles
+  let a = from; while (!flat(a)) a++; let b = to; while (!flat(b)) b--;
+  const X0 = a + 3, N = b - X0, wide = rooms.reduce((n, q) => n + q[1], 0), extra = N - wide; if (extra < 0) throw new Error(`${name} : ${-extra} tuiles de trop`);
+  let x = X0; const S = rooms.map((q, i) => { const w = q[1] + Math.floor(extra / rooms.length) + (i < extra % rooms.length ? 1 : 0), o = { x, w, f: 99 }; x += w; for (let X = o.x - 3; X < x + 3; X++) o.f = Math.min(o.f, top[X] - 8); o.f = clamp(o.f, 7, 27); return o; });
+  for (let i = 1; i < S.length; i++) S[i].f = Math.min(S[i].f, S[i - 1].f + 2); for (let i = S.length - 2; i >= 0; i--) S[i].f = Math.min(S[i].f, S[i + 1].f + 2); // deux tuiles d'écart au plus entre deux salles
+  const lift = (X, f) => { const y = top[X] - 3; rect(X, y, 3, 1, ONEWAY); LIFTS.push({ x0: X, x1: X + 3, y0: f - 3, y1: y }); D.lifts.push({ x: X, y, gy: top[X], f }); };
+  const isle = (X, y, n, k = 2) => { rect(X, y, n, k, ROCK); if (n > 4) rect(X + 1, y + k, n - 2, 1, ROCK); };
+  rooms.forEach(([ty, , foes = [], o = {}], i) => {
+    const { x, w, f } = S[i], put = (list, y, X = x, n = w - 3) => list.forEach((q, j) => E(q, Math.round(X + (j + 0.6) * n / (list.length + 0.2)), y - 1 - (FLY[q] || 0)));
+    if (ty === 'i') { let X = x, k = 0, y = f; const fly = foes.filter(q => FLY[q]), low = foes.filter(q => !FLY[q]); while (X < x + w - 3) { const left = x + w - 3 - X, n = left < 13 ? (left > 9 ? left - 6 : left) : 6, last = X + n >= x + w - 3; y = last || !k ? f : f - 1 - k % 2; isle(X, y, n); shardRow(X + 1, y - 2, Math.min(3, n - 2)); if (low[k - 1] && n > 4) E(low[k - 1], X + (n >> 1), y - 1); wp(X + (n >> 1), y); X += n + 3; k++; } put(fly, f); }
+    else if (ty === 'g') { isle(x, f, w - 3, 3); put(foes, f, x + 2, w - 5); shardRow(x + 4, f - 2, 4); if (o.pod) E('pod', x + (w >> 1) - 1, f - 4, { content: o.pod }); wp(x + 2, f); wp(x + w - 5, f); }
+    else if (ty === 'b') { for (let X = x; X + 2 < x + w - 1; X += 6) { rect(X, f, 3, 1, ONEWAY); E('shard', X + 1, f - 2); wp(X + 1, f); } put(foes, f); }
+    else if (ty === 'r') { // on traverse la ruine, ou on passe par son toit
+      isle(x, f, w - 3); rect(x + 5, f - 7, w - 13, 2, ROCK); bgrect(x + 5, f - 5, w - 13, 5); rect(x + 2, f - 4, 3, 1, ONEWAY); rect(x + w - 8, f - 4, 3, 1, ONEWAY);
+      put(foes, f, x + 5, w - 13); put(o.top || [], f - 7, x + 5, w - 13); shardRow(x + 7, f - 9, w - 17); E('pod', x + (w >> 1) - 1, f - 3, { content: o.pod || 'weapon' }); wp(x + 2, f); wp(x + w - 5, f);
+    } else if (ty === 't') { // tour : la récompense est au sommet
+      isle(x, f, w - 3, 3); const m = x + ((w - 3) >> 1), k = f > 14 ? 3 : f > 11 ? 2 : 1; bgrect(m - 2, f - 3 * k, 5, 3 * k); for (let j = 1; j <= k; j++) rect(m - 2 + (j === k ? -1 : j % 2 ? 0 : 2), f - 3 * j, j === k ? 7 : 3, 1, ONEWAY); E('pod', m, f - 3 * k - 2, { content: o.pod || 'life' }); shardRow(m - 2, f - 3 * k - 1, 5); put(foes, f, x + 1, w - 5); wp(x + 2, f); wp(x + w - 5, f);
+    } else if (ty === 'v') { // une nappe d'air porte d'une île à l'autre
+      isle(x, f, 4); const X = x + 7; rect(X, f + 3, 3, 1, ONEWAY); LIFTS.push({ x0: X, x1: X + 3, y0: f - 5, y1: f + 3 }); shardRow(X + 1, f - 4, 3, 0, 2); isle(x + 13, f, w - 16); wp(x + 2, f); wp(x + 14, f); put(foes, f, x + 13, w - 16);
+    }
+    D.boxes.push([x, f - 8, w, 9]);
+    if (o.check) CHECKS.push({ tx: x + 1, ty: f - 1 });
+  });
+  lift(a, S[0].f); lift(b, S[S.length - 1].f);
+  const mid = S.slice(0, -1).map((o, i) => [o.x + o.w - 3, Math.min(o.f, S[i + 1].f)]).filter(([X]) => flat(X)).sort((p, q) => Math.abs(p[0] - (a + b) / 2) - Math.abs(q[0] - (a + b) / 2))[0]; if (mid) lift(...mid); // un accès de plus, en chemin
 }
 
 // Secteur 1 : construit à la main
@@ -1063,20 +1097,24 @@ function buildTide() {
     .end();
 }
 
-function buildVoid() { // niveau en vaisseau : décor dans les rangées 26 à 38, la caméra avance seule
+function shipKit() { // niveaux en vaisseau : décor dans les rangées 26 à 38, la caméra avance seule
   let x = 0; const v = (q, i) => Math.round(typeof q === 'function' ? q(i) : q);
   const wall = (X, y0, y1, w = 2, m = METAL) => rect(X, y0, w, y1 - y0 + 1, m);
   const seg = (n, top, bot, list = [], o = {}) => { // top et bot : épaisseur du plafond et du sol, en rangées
     for (let i = 0; i < n; i++) { const a = v(top, i), b = v(bot, i); if (a > 0) rect(x + i, 18, 1, 8 + a, ROCK); if (b > 0) rect(x + i, 39 - b, 1, LH, ROCK); }
     for (const [X, y0, y1, w, m] of o.walls || []) wall(x + X, y0, y1, w, m);
     for (const [type, dx, y, extra] of list) E(type, x + dx, y, extra);
-    for (const [dx, y, k, dy] of o.sh || []) shardRow(x + dx, y, k, 1, dy || 0);
+    inDeep = !!o.bonus; for (const [dx, y, k, dy] of o.sh || []) shardRow(x + dx, y, k, 1, dy || 0); inDeep = false; // bonus : on ne peut pas prendre les deux voies, la médaille ne compte pas ces éclats
     if (o.tunnel) { const [X, y, w] = o.tunnel; rect(x + X, y, w, 2, EMPTY); rect(x + X, y, 1, 2, BREAK); rect(x + X + w - 1, y, 1, 2, BREAK); shardRow(x + X + 2, y + 1, w - 5); SECRETS.push({ x: x + X + 2, y, w: w - 4, h: 2, found: false }); }
     if (o.check !== undefined) CHECKS.push({ tx: x + o.check, ty: 32 });
     x += n;
   };
   const squad = (dx, y, k, o = {}) => Array.from({ length: k }, (_, i) => ['wing', dx + i * 2, y, { ph: -i * 0.55, am: o.am ?? 26, gun: i === (o.gun ?? -1) }]);
   const w = (a, b, p) => i => a + b * Math.sin(i / p);
+  return { seg, squad, w, end: () => { ARENA = x; } };
+}
+function buildVoid() {
+  const { seg, squad, w, end } = shipKit();
   // 1. sortie de l'atmosphère : espace ouvert
   seg(44, 0, 0, [...squad(26, 30, 4), ...squad(38, 35, 4)], { sh: [[18, 32, 5]] });
   seg(26, 0, w(1.5, 1, 4), [['pod', 6, 32, { content: 'weapon' }], ['turret', 14, 36], ...squad(16, 29, 4, { gun: 1 })], { sh: [[8, 30, 5]] });
@@ -1096,7 +1134,31 @@ function buildVoid() { // niveau en vaisseau : décor dans les rangées 26 à 38
   // 8. dernière ligne de défense
   seg(48, w(1.2, 1, 5), w(1.2, 1, 4), [['gunship', 14, 29], ['gunship', 18, 35], ['smine', 24, 32], ...squad(28, 32, 6, { gun: 2 }), ['kami', 42, 29], ['kami', 44, 35]], { check: 2, sh: [[8, 32, 5], [34, 31, 5]] });
   seg(26, 0, 0, [['pod', 8, 30, { content: 'health' }], ['pod', 11, 34, { content: 'nova' }]], { check: 4 });
-  ARENA = x;
+  end();
+}
+function buildRings() { // 6-2 : les anneaux se séparent en deux voies, à choisir à chaque fois
+  const { seg, squad, w, end } = shipKit(), split = (X, n, y = 32, h = 1, m = METAL) => [X, y, y + h - 1, n, m];
+  // 1. entrée dans la ceinture
+  seg(40, 0, 0, [...squad(24, 29, 4), ...squad(30, 35, 4), ['pod', 34, 32, { content: 'weapon' }]], { sh: [[16, 32, 6]] });
+  // 2. premier choix : en haut les tourelles, en bas les mines
+  seg(58, w(0.8, 0.7, 5), w(0.8, 0.7, 6), [['turret', 22, 31], ['turret', 36, 31], ['wing', 28, 29, { ph: 0, am: 12, gun: false }], ['smine', 20, 35], ['smine', 28, 36], ['smine', 36, 34], ['pod', 44, 29, { content: 'health' }], ['pod', 44, 36, { content: 'nova' }]], { check: 3, walls: [split(14, 36)], sh: [[16, 29, 6], [16, 35, 6], [38, 35, 4]] , bonus: true });
+  // 3. blocs de glace à la dérive
+  seg(50, 0, 0, [['kami', 24, 29], ['kami', 26, 35], ...squad(34, 32, 5, { gun: 2 })], { walls: [[8, 18, 29, 4, ROCK], [16, 33, 43, 4, ROCK], [25, 28, 32, 4, ROCK], [35, 34, 37, 5, ROCK], [40, 18, 29, 4, ROCK]], sh: [[12, 32, 4], [21, 30, 4], [30, 34, 4]] });
+  // 4. trois couloirs
+  seg(64, 0, 0, [['turret', 24, 29], ['smine', 22, 32], ['smine', 32, 33], ['turret', 40, 34], ['gunship', 50, 32], ['kami', 44, 28], ['kami', 46, 37], ['pod', 54, 28, { content: 'weapon' }]], { check: 3, walls: [split(16, 34, 30), split(16, 34, 35)], sh: [[18, 28, 8], [18, 33, 4], [30, 37, 8]] , bonus: true });
+  // 5. l'épave éventrée : passage caché dans la coque
+  seg(48, i => i < 8 || i > 40 ? 1 : 3, i => i < 8 || i > 40 ? 1 : 6, [...squad(14, 30, 5, { am: 10, gun: 1 }), ['kami', 32, 30], ['kami', 36, 31]], { tunnel: [8, 34, 33], sh: [[20, 30, 6]], bonus: true });
+  // 6. escadres croisées
+  seg(44, 0, 0, [...squad(6, 28, 5, { gun: 0 }), ...squad(14, 36, 5, { gun: 0 }), ['gunship', 26, 30], ['gunship', 30, 35], ['pod', 36, 32, { content: 'health' }]], { check: 2, sh: [[12, 32, 8]] });
+  // 7. second choix : le tunnel de cristal, ou le champ de mines
+  seg(66, 1, 1, [['turret', 26, 32], ['kami', 38, 29], ['turret', 44, 32], ['smine', 22, 36], ['smine', 29, 35], ['smine', 36, 37], ['smine', 43, 35], ['pod', 34, 29, { content: 'life' }], ['pod', 34, 36, { content: 'weapon' }]], { check: 3, walls: [split(14, 42, 33), [20, 27, 32, 2, BREAK], [48, 27, 32, 2, BREAK]], sh: [[24, 29, 6], [24, 36, 6], [42, 29, 4]] , bonus: true });
+  // 8. passage caché au plafond, puis dernière escorte
+  seg(46, i => i < 7 || i > 39 ? 2 : 6, w(1.6, 1, 5), [...squad(12, 34, 4, { am: 12 }), ['smine', 28, 34], ...squad(32, 34, 4, { am: 12, gun: 1 })], { tunnel: [7, 29, 33], sh: [[18, 34, 6]], bonus: true });
+  seg(34, 0, 0, [['pod', 12, 30, { content: 'health' }], ['pod', 16, 34, { content: 'nova' }], ['pod', 20, 32, { content: 'weapon' }]], { check: 4 });
+  // 9. le veilleur, puis la sortie des anneaux
+  seg(46, 0, 0, [['warden', 26, 32]]);
+  seg(24, 0, 0, [], { sh: [[4, 31, 12], [4, 33, 12]] });
+  end();
 }
 const THEMES = {
   ember: { fx: ['#ff8a3d', '#ffd36b'], fall: false, n: 40 },
@@ -1106,6 +1168,7 @@ const THEMES = {
   void: { fx: ['#e8dcff', '#8fb4ff'], fall: false, n: 60 },
   tide: { fx: ['#d9f8ff', '#8fe8ff'], fall: false, n: 70 },
   woods: { fx: ['#d8ff8a', '#8affc0'], fall: false, n: 70 }, pass: { fx: ['#ffe8f4', '#ffb8d8'], fall: true, n: 100 }, sulfur: { fx: ['#f4ff8a', '#ffe04a'], fall: false, n: 90 },
+  rings: { fx: ['#ffffff', '#ffe8a8'], fall: false, n: 70 },
   garden: { fx: ['#a8fff0', '#f0ffb0'], fall: true, n: 60 }, tower: { fx: ['#ffffff', '#ffe8b0'], fall: true, n: 45 },
 };
 // galeries profondes : deux par secteur, sous le parcours principal
@@ -1142,32 +1205,50 @@ const LEVELS = [
       hull: ['#4a3a8a', '#2a2050'], eye: ['#c07bff', '#ff4f6a'] } },
 ];
 DEEP.forEach((d, i) => { LEVELS[i].deep = d; });
+// voies hautes des cinq premiers secteurs : [nom, première tuile, dernière tuile, salles]
+[
+  [['LES PONTS DE CENDRE', 301, 418, [['i', 20, ['drone'], { check: 1 }], ['r', 22, ['crawler'], { pod: 'health', top: ['drone'] }], ['b', 12, ['kami']], ['t', 13, ['hopper']], ['v', 20, ['crawler']], ['i', 20, ['drone']]]]],
+  [['LES CORNICHES BLANCHES', 58, 186, [['g', 13, ['crawler'], { check: 1 }], ['i', 20, ['drone']], ['v', 20, ['turret']], ['r', 22, ['hopper'], { pod: 'weapon', top: ['drone'] }], ['b', 12], ['t', 13, ['crawler']]]],
+    ['LE VENT DU NORD', 308, 430, [['i', 20, ['drone'], { check: 1 }], ['v', 20, ['shield']], ['r', 22, ['hopper'], { pod: 'health', top: ['kami'] }], ['b', 12, ['drone']], ['t', 13, ['sniper'], { pod: 'nova' }]]]],
+  [['LES PASSERELLES ROUGES', 42, 172, [['g', 13, ['crawler'], { check: 1 }], ['b', 18, ['drone']], ['r', 22, ['turret'], { pod: 'health', top: ['drone'] }], ['i', 20, ['hopper']], ['v', 20, ['crawler']], ['t', 13, ['turret']]]],
+    ['LES CHEMINÉES', 306, 448, [['t', 13, ['shield'], { check: 1, pod: 'nova' }], ['i', 20, ['drone']], ['r', 22, ['shield'], { pod: 'weapon', top: ['kami'] }], ['b', 18, ['bomber']], ['v', 20, ['hopper']], ['g', 14, ['sniper'], { pod: 'health' }]]]],
+  [['LES ANTENNES', 40, 160, [['i', 20, ['drone'], { check: 1 }], ['r', 22, ['turret'], { pod: 'health', top: ['drone'] }], ['v', 20, ['crawler']], ['b', 12, ['drone']], ['t', 13, ['hopper']]]],
+    ['LA COURONNE DU NEXUS', 322, 462, [['g', 14, ['shield'], { check: 1 }], ['r', 24, ['sniper'], { pod: 'weapon', top: ['shield'] }], ['b', 18, ['kami', 'drone']], ['v', 20, ['shield']], ['i', 20, ['drone']], ['t', 13, ['sniper'], { pod: 'nova' }]]]],
+  [['LES TOITS DE LA CITÉ', 62, 190, [['r', 22, ['crawler'], { check: 1, pod: 'health', top: ['drone'] }], ['b', 12], ['i', 20, ['drone']], ['v', 20, ['hopper']], ['t', 13, ['turret']]]],
+    ['LES DÔMES ÉMERGÉS', 300, 402, [['g', 13, ['shield'], { check: 1 }], ['i', 20, ['drone']], ['r', 22, ['sniper'], { pod: 'weapon', top: ['kami'] }], ['b', 12], ['t', 13, ['shield'], { pod: 'nova' }]]]],
+].forEach((d, i) => { LEVELS[i].sky = d; });
 // Seconds niveaux, à part : médailles, défis, records et parties enregistrées des six secteurs ne bougent pas
 const PASS = [
   { name: 'LES BOIS DE CENDRE', tag: 'La forêt a repoussé sur les ruines', build: buildWoods, theme: THEMES.woods, song: 'pass1', bossSong: 'boss2', par: 270, boss: { eye: ['#c8ff5a', '#ff3d6a'] },
+    sky: [['LA CANOPÉE', 68, 208, [['g', 13, ['crawler'], { check: 1 }], ['i', 20, ['drone']], ['r', 22, ['hopper'], { pod: 'health', top: ['kami'] }], ['b', 12], ['v', 20, ['shield']], ['t', 13, ['sniper']]]]],
     deep: [['LE NID SOUS LES RACINES', [['h', 20, 63, ['crawler', 'kami'], { check: 1 }], ['k', 21, 63, ['drone']], ['y', 28, 63, ['hopper', 'crawler'], { pod: 'life', top: ['drone'] }], ['l', 18, 63, ['jelly'], { d: 4 }], ['h', 20, 63, ['shield', 'drone'], { pod: 'health' }]]]] },
   { name: 'LE COL DU CRÉPUSCULE', tag: 'Le vent monte, la glace glisse', build: buildPass, theme: THEMES.pass, song: 'pass2', bossSong: 'boss3', par: 280, boss: { eye: ['#ff9ad0', '#ff3d6a'] },
+    sky: [['LES NIDS DU COL', 52, 178, [['i', 20, ['drone'], { check: 1 }], ['v', 20, ['crawler']], ['r', 22, ['shield'], { pod: 'weapon', top: ['drone'] }], ['b', 12, ['kami']], ['t', 13, ['hopper']]]]],
     deep: [['LE REFUGE GELÉ', [['h', 20, 62, ['shield', 'drone'], { check: 1, surf: ICE }], ['t', 12, 62, ['hopper']], ['y', 28, 62, ['crawler', 'shield'], { pod: 'nova', top: ['sniper'] }], ['k', 21, 62, ['kami']], ['v', 18, 62, ['crawler']], ['h', 20, 66, ['sniper', 'hopper'], { pod: 'health', surf: ICE }]]]] },
   { name: 'LA RAFFINERIE DE SOUFRE', tag: 'Les cuves débordent : ne tombez pas', build: buildSulfur, theme: THEMES.sulfur, song: 'pass3', bossSong: 'boss4', par: 300, boss: { eye: ['#ffe04a', '#ff5a2a'] },
+    sky: [['LES TUYÈRES', 72, 196, [['t', 13, ['hopper'], { check: 1, pod: 'nova' }], ['b', 12, ['bomber']], ['r', 22, ['shield'], { pod: 'health', top: ['turret'] }], ['i', 20, ['drone']], ['v', 20, ['crawler']]]]],
     deep: [['LES CUVES OUBLIÉES', [['h', 20, 64, ['shield', 'bomber'], { check: 1 }], ['k', 27, 64, ['kami'], { hz: LAVA }], ['t', 12, 64, ['crawler']], ['y', 28, 64, ['shield', 'hopper'], { pod: 'life', top: ['turret'] }], ['s', 8, 64], ['h', 20, 67, ['sniper', 'hopper'], { pod: 'health' }]]]] },
   { name: 'LES JARDINS DE DONNÉES', tag: 'Ici, le Nexus rêvait encore', build: buildGarden, theme: THEMES.garden, song: 'pass4', bossSong: 'boss', par: 310, boss: { eye: ['#4fffd0', '#ff4fd8'] },
+    sky: [['LES TERRASSES SUSPENDUES', 66, 180, [['g', 13, ['shield'], { check: 1 }], ['i', 20, ['drone']], ['r', 22, ['sniper'], { pod: 'weapon', top: ['shield'] }], ['b', 12, ['kami']], ['t', 13, ['hopper']]]]],
     deep: [['LES RACINES DU RÉSEAU', [['h', 20, 62, ['shield', 'kami'], { check: 1 }], ['v', 18, 62, ['hopper']], ['y', 28, 62, ['shield', 'sniper'], { pod: 'nova', top: ['shield'] }], ['k', 27, 62, ['kami', 'drone']], ['h', 20, 66, ['sniper', 'bomber'], { pod: 'health' }], ['t', 12, 66, ['shield']]]]] },
   { name: 'L\'ASCENSEUR ORBITAL', tag: 'Les souffles vous portent : montez vers l\'orbite', build: buildTower, theme: THEMES.tower, song: 'pass5', bossSong: 'boss6', par: 310, boss: { eye: ['#ffd36b', '#ff4f3a'] },
+    sky: [['LES NACELLES', 68, 226, [['i', 20, ['drone'], { check: 1 }], ['b', 12, ['kami']], ['r', 24, ['shield'], { pod: 'health', top: ['sniper'] }], ['v', 20, ['hopper']], ['i', 20, ['drone']], ['t', 13, ['shield']]]]],
     deep: [['LES CONTREPOIDS', [['h', 20, 63, ['shield', 'drone'], { check: 1 }], ['v', 18, 63, ['shield']], ['k', 27, 63, ['kami', 'kami']], ['y', 28, 63, ['hopper', 'sniper'], { pod: 'life', top: ['shield'] }], ['s', 8, 63], ['h', 20, 67, ['bomber', 'shield'], { pod: 'health' }], ['t', 12, 67, ['hopper']]]]] },
+  { name: 'LES ANNEAUX D\'AURORE', tag: 'La route du retour · haut ou bas : choisissez votre voie', build: buildRings, theme: THEMES.rings, song: 'pass6', bossSong: 'boss2', par: 180, ship: true, boss: { eye: ['#ffd36b', '#4ff0ff'] } },
 ];
 let stage = 0; // 0 : secteur, 1 : son second niveau
 let LV = LEVELS[0], TH = THEMES.ember;
 
 // rendu du décor en tuiles (une seule fois)
-const levelCvs = document.createElement('canvas'), BAND = 256; // peint en grand, puis découpé en bandes de 256 tuiles : au-delà de 8192 px, certains téléphones refusent la texture
+const BAND = 256; // bandes de 256 tuiles, peintes une à une : une image de plus de 8192 px, même provisoire, fige certains téléphones
 const SIDE = 4; let lc, levelB = [], backB = [], sideB = [];
-function bands(src) { const l = []; for (let x = 0; x < src.width; x += BAND * T) { const c = document.createElement('canvas'); c.width = Math.min(BAND * T, src.width - x); c.height = src.height; c.getContext('2d').drawImage(src, -x, 0); l.push(c); } src.width = src.height = 1; return l; }
+function bands(paint) { // paint(contexte, première tuile, dernière tuile) : le contexte garde les coordonnées du niveau
+  const l = []; for (let k = 0; k * BAND < LW; k++) { const c = document.createElement('canvas'), x1 = Math.min(LW, (k + 1) * BAND); c.width = (x1 - k * BAND) * T; c.height = LH * T; const x = c.getContext('2d'); x.translate(-k * BAND * T, 0); paint(x, k * BAND, x1); x.setTransform(1, 0, 0, 1, 0, 0); l.push(c); } return l;
+}
 function drawBands(l, cx, cy) { for (let k = Math.max(0, Math.floor((cx + VL) / (BAND * T))); k < l.length && k * BAND * T < cx + VR; k++) drawBand(l[k], k * BAND * T, cx, cy); }
 function drawBand(c, X, cx, cy) { const a = Math.max(0, cx + VL - X), w = Math.min(c.width - a, cx + VR - X - a), b = Math.max(0, cy + VT), h = Math.min(c.height, cy + VB) - b; if (w > 0 && h > 0) g.drawImage(c, a, b, w, h, X + a - cx, b - cy, w, h); }
 function renderLevel() {
-  levelCvs.width = LW * T; levelCvs.height = LH * T; lc = levelCvs.getContext('2d');
-  for (let y = 0; y < LH; y++) for (let x = 0; x < LW; x++) tileHD(x, y);
-  levelB = bands(levelCvs); padding = true;
+  levelB = bands((c, x0, x1) => { lc = c; const a = Math.max(0, x0 - 3), b = Math.min(LW, x1 + 3); for (let y = 0; y < LH; y++) for (let x = a; x < b; x++) tileHD(x, y); }); padding = true;
   sideB = [-SIDE, LW].map(x0 => { const c = mkc(SIDE * T, LH * T); lc = c.getContext('2d'); lc.translate(-x0 * T, 0); for (let y = 0; y < LH; y++) for (let x = x0; x < x0 + SIDE; x++) tileHD(x, y); return c; }); padding = false;
 }
 function redrawAround(tx, ty) { for (let k = Math.max(0, Math.floor((tx - 3) / BAND)); k <= Math.floor((tx + 3) / BAND) && k < levelB.length; k++) { lc = levelB[k].getContext('2d'); lc.setTransform(1, 0, 0, 1, -k * BAND * T, 0); redrawIn(tx, ty); lc.setTransform(1, 0, 0, 1, 0, 0); } }
@@ -1241,8 +1322,7 @@ function matAt(x, y) {
   if (inR(x, y, 96, 14, 131, 37) || inR(x, y, 132, 14, 167, 16) || inR(x, y, 140, 26, 159, 36) || inR(x, y, 178, 32, 180, 37) || inR(x, y, 196, 30, 198, 37) || inR(x, y, 59, 17, 65, 22) || inR(x, y, 14, 33, 19, 37)) return 'brick';
   return 'rock';
 }
-const backCvs = mkc(1, 1);
-let bk = null, bkOf = null, LIGHTS = [], WATER = [], FALLS = [], TUFTS = [];
+let bkOf = null, LIGHTS = [], WATER = [], FALLS = [], TUFTS = [];
 function tileHD(tx, ty) {
   const px = tx * T, py = ty * T, t = tget(tx, ty), c = lc, tex = hdTextures(), A = TH.art;
   c.clearRect(px, py, T, T);
@@ -1355,9 +1435,11 @@ function propsEmbers(c) { // accessoires du secteur 1, placés à la main
   PR.pipe(c, X0 - 4 * T, 25.6 * T, X0 + 25 * T); PR.pipe(c, X0 - 4 * T, 35.4 * T, X0 + 25 * T); PR.gear(c, X0 + 90, 33 * T, 34); PR.gear(c, X0 + 320, 33 * T, 40); PR.gear(c, X0 + 272, 35.6 * T, 20);
 }
 function buildBack() { // murs de fond et accessoires
-  LIGHTS = []; WATER = []; FALLS = []; TUFTS = [];
-  backCvs.width = LW * T; backCvs.height = LH * T; bk = backCvs.getContext('2d'); const c = bk, tex = hdTextures();
-  for (let y = 0; y < LH; y++) for (let x = 0; x < LW; x++) if (bgmap[y * LW + x]) {
+  backB = bands(paintBack);
+}
+function paintBack(c, x0, x1) { // rejoué pour chaque bande : lumières, eau et herbes repartent de zéro
+  LIGHTS = []; WATER = []; FALLS = []; TUFTS = []; const tex = hdTextures();
+  for (let y = 0; y < LH; y++) for (let x = x0; x < x1; x++) if (bgmap[y * LW + x]) {
     const m = x >= ARENA - 4 || inRoom(x) ? 'bgMetal' : ((TH === THEMES.ember && x < 66) || vnoise(x / 9, y / 7, 999, 2) > 0.58) ? 'bgBrick' : 'bgRock';
     c.drawImage(tex[m], x * T % 256, y * T % 256, T, T, x * T, y * T, T, T);
   }
@@ -1366,7 +1448,6 @@ function buildBack() { // murs de fond et accessoires
   if (TH.art.tuft) for (let x = 0; x < ARENA - 4; x++) for (let y = 1; y < LH; y++) if (tget(x, y) === ROCK && tget(x, y - 1) === EMPTY && matAt(x, y) === 'rock' && hash(x, y * 3) > 0.45) TUFTS.push([x * T + hash(y, x) * 10, y * T, 4 + hash(x, y) * 7]);
   for (const l of LIGHTS) l.ph = hash(l.x | 0, l.y | 0) * 7;
   for (const e of CHECKS) LIGHTS.push({ x: e.tx * T + 8, y: e.ty * T - 8, r: 70, col: '#4f8cff', a: 0.4, ph: 0 });
-  backB = bands(backCvs);
 }
 // --- plans de fond : 6 profondeurs
 const BN = 800, BH = 330;
@@ -1509,7 +1590,7 @@ function autoProps(c, list, from = 1) {
     }
     x += n;
   } };
-  fill(); for (const q of DEEPS) { base = LH - 1; x = q.x + 5; x1 = q.x + q.w - 5; fill(); for (let X = q.x + 9; X < x1; X += 13) { const y = gyAt(X); if (y > 48 && room(X, y) > 4 && !isHazard(tget(X, y - 1))) PR.lamp(c, X * T + 8, y * T, 40); } }
+  fill(); for (const q of DEEPS) { if (q.sky) { for (const [X, Y, w] of q.boxes) for (let i = X + 7; i < X + w - 3; i += 12) if (tget(i, Y + 8) === ROCK && !tget(i, Y + 7)) PR.lamp(c, i * T + 8, (Y + 8) * T, 40); continue; } base = LH - 1; x = q.x + 5; x1 = q.x + q.w - 5; fill(); for (let X = q.x + 9; X < x1; X += 13) { const y = gyAt(X); if (y > 48 && room(X, y) > 4 && !isHazard(tget(X, y - 1))) PR.lamp(c, X * T + 8, y * T, 40); } }
   for (let X = 1; X < ARENA - 6; X++) for (let Y = X > from ? 1 : 46; Y < LH - 3; Y++) if (isSolid(tget(X, Y)) && !isSolid(tget(X, Y + 1)) && bgmap[(Y + 1) * LW + X] && hash(X, Y) > 0.72) { if (hash(Y, X) > 0.5) PR.hang(c, X * T + 8, (Y + 1) * T, 10 + hash(X, 3) * 14); else PR.vines(c, X * T, (Y + 1) * T, 3); }
   for (let X = 0; X < ARENA; X++) for (let Y = X >= from - 1 ? 0 : 46; Y < LH; Y++) { // glace réfléchissante et lave lumineuse
     const t = tget(X, Y); if (t === ICE && tget(X - 1, Y) !== ICE) { let n = 1; while (tget(X + n, Y) === ICE) n++; WATER.push({ x0: X * T, x1: (X + n) * T, y: Y * T, ice: true }); }
@@ -1634,7 +1715,7 @@ function regrade(c, cols, k = 0.9) { // repeint un plan de fond : du plus sombre
   x.putImageData(im, 0, 0); return c;
 }
 const regraded = (B, sky, planet, layers, fogA, fogB) => { B.L.forEach((l, i) => regrade(l.c, layers[Math.min(i, layers.length - 1)])); return { ...B, sky, planet, fogA: tint(fogTex(), fogA), fogB: tint(fogTex(), fogB) }; };
-const artOf = (rock, brick, metal, back, o) => ({ rock: ramp(rock, 6), brick: ramp(brick, 6), metal: ramp(metal, 6), bgRock: ramp(back, 5), bgBrick: ramp(back.map((c, i) => i ? c : '#101018'), 5), bgMetal: ramp(['#0c0e18', back[back.length - 1]], 5), ...o });
+const artOf = (rock, brick, metal, back, o) => ({ ...o, rock: ramp(rock, 6), brick: ramp(brick, 6), metal: ramp(metal, 6), bgRock: ramp(back, 5), bgBrick: ramp(back.map((c, i) => i ? c : '#101018'), 5), bgMetal: ramp(['#0c0e18', back[back.length - 1]], 5) });
 Object.assign(PR, {
   giant(c, x, y, h) { // arbre mort géant aux branches luisantes
     c.lineCap = 'round'; const br = (X, Y, a, l, w) => { if (l < 7) { PR.blob(c, X | 0, Y | 0, 7, ['#0c2a26', '#16483a', '#2a7a52', '#8ae08a'], 0.6); return; } const X1 = X + Math.cos(a) * l, Y1 = Y + Math.sin(a) * l; for (const [lw, cl, o] of [[w + 2, '#06100f', 0], [w, '#2a3a34', 0], [Math.max(1, w * 0.3), '#6a8a74', -w * 0.25]]) { c.strokeStyle = cl; c.lineWidth = lw; c.beginPath(); c.moveTo(X + o, Y); c.lineTo(X1 + o, Y1); c.stroke(); } br(X1, Y1, a - 0.35 - hash(l | 0, X | 0) * 0.4, l * 0.7, w * 0.66); br(X1, Y1, a + 0.3 + hash(X | 0, l | 0) * 0.45, l * 0.66, w * 0.6); };
@@ -1673,6 +1754,10 @@ THEMES.tower.art = artOf(['#1a2440', '#5a7098', '#d0dcec'], ['#1c2438', '#66749a
   props: c => autoProps(c, [[4, 9, 5, (x, y, k) => PR.cable(c, x, y, 128 + k * 40)], [2, 6, 3, (x, y, k) => PR.pylon(c, x, y, 56 + k * 40, k > 0.5 ? '#ffd36b' : '#7fe0ff')], [4, 5, 2, (x, y) => PR.machine(c, x, y)], [5, 7, 2, (x, y, k) => PR.gear(c, x, y - 26, 26 + k * 12)], [4, 5, 2, (x, y) => PR.server(c, x, y)], [1, 4, 2, (x, y) => PR.lamp(c, x, y)]]),
   bg: () => { const B = regraded(bgNexus(), skyPaint(['#16307a', '#2850a4', '#4a80c8', '#7eb0e0', '#b8d8ec', '#ffe6c4', '#ffc48a'], 0.95, 40), orb(['#1c4a3a', '#3a8a62', '#7ac890', '#d0f4c0', '#ffffff'], 46, 0.6), [['#b8d0ec', '#ffffff'], ['#88a4d0', '#b8cce4', '#fff0d0'], ['#6a88b8', '#a0b8d8', '#ffe0a0'], ['#8aa4cc', '#d0e0f0', '#ffffff'], ['#46629a', '#7e98c0', '#ffd890']], '#ffffff', '#ffe8d0');
     B.L.splice(3, 0, { c: clouds([[255, 255, 255, 235], [226, 236, 248, 215], [190, 208, 234, 190]], 0.16), f: 0.24, y: 170, fy: 0.09, drift: 6 }); return B; } });
+
+THEMES.rings.art = artOf(['#101a2c', '#3c5670', '#b8d0d8'], ['#141a28', '#44566c', '#b0c4d0'], ['#121828', '#3e5070', '#c0d4e4'], ['#0e1a2e', '#22384e', '#3e5c74'], { ...THEMES.void.art, back: null, top: ['#7a6a4a', '#d8c48a', '#fff0c0', '#ffffff'], style: 'crust', amb: [246, 236, 222], cave: [150, 150, 170], arena: [240, 232, 224],
+  bg: () => regraded(bgVoid(), skyPaint(['#050818', '#0a1430', '#14284e', '#223c60', '#345070', '#5a5a74', '#8a6a70'], 0.95, 200), orb(['#0c4a4a', '#1f9a7a', '#7ae0a0', '#f0ffc8', '#ffffff'], 60, 0.35), [['#5a7a9a', '#fff0d0'], ['#4a5a78', '#a8b8c8', '#fff4d8'], ['#2c3c5c', '#6a8098', '#ffe8b8'], ['#1c2a48', '#4a627e', '#e8d8b0'], ['#101a34', '#2c4060', '#a89a80']], '#8a7a80', '#6a90b0') });
+for (const k of ['rock', 'brick', 'metal', 'bgRock', 'bgBrick', 'bgMetal']) if (THEMES.rings.art[k] === THEMES.void.art[k]) throw new Error('palette des anneaux');
 
 // ---------------------------------------------------------------- lumière dynamique
 const litCvs = mkc(1, 1), lg = litCvs.getContext('2d'), shCvs = mkc(160, 160), shc = shCvs.getContext('2d'), reflCvs = mkc(1, 1), rfc = reflCvs.getContext('2d');
@@ -1759,11 +1844,13 @@ const DIFFS = [
 const LANGS = ['fr', 'en'], sysLang = () => /^fr/i.test(navigator.language || 'fr') ? 'fr' : 'en';
 let LANG = 'fr';
 const EN = {
+  'LES PONTS DE CENDRE': 'THE ASHEN BRIDGES', 'LES CORNICHES BLANCHES': 'THE WHITE LEDGES', 'LE VENT DU NORD': 'THE NORTH WIND', 'LES PASSERELLES ROUGES': 'THE RED WALKWAYS', 'LES CHEMINÉES': 'THE CHIMNEYS', 'LES ANTENNES': 'THE ANTENNAS', 'LA COURONNE DU NEXUS': 'THE CROWN OF THE NEXUS', 'LES TOITS DE LA CITÉ': 'THE CITY ROOFTOPS', 'LES DÔMES ÉMERGÉS': 'THE EMERGED DOMES', 'LA CANOPÉE': 'THE CANOPY', 'LES NIDS DU COL': 'THE PASS NESTS', 'LES TUYÈRES': 'THE NOZZLES', 'LES TERRASSES SUSPENDUES': 'THE HANGING TERRACES', 'LES NACELLES': 'THE GONDOLAS', 'VOIE HAUTE': 'HIGH ROAD', 'Souffle : sautez sur la plaque pour prendre la voie haute': 'Updraft: jump onto the plate to take the high road', 'LES ANNEAUX D\'AURORE': 'THE RINGS OF AURORA', 'La route du retour · haut ou bas : choisissez votre voie': 'The way home · high or low: choose your lane', 'VEILLEUR DES ANNEAUX': 'WARDEN OF THE RINGS', 'Tirez entre ses boucliers': 'Shoot between its shields', 'SES BOUCLIERS ONT CÉDÉ !': 'ITS SHIELDS ARE DOWN!',
   'LES BOIS DE CENDRE': 'THE ASHEN WOODS', 'La forêt a repoussé sur les ruines': 'The forest has grown back over the ruins', 'LE NID SOUS LES RACINES': 'THE NEST BENEATH THE ROOTS', 'MANTE DES CENDRES': 'ASH MANTIS', 'Elle bondit trois fois, puis se fatigue': 'It leaps three times, then tires',
   'LE COL DU CRÉPUSCULE': 'TWILIGHT PASS', 'Le vent monte, la glace glisse': 'The wind is rising, the ice is slippery', 'LE REFUGE GELÉ': 'THE FROZEN SHELTER', 'COLOSSE DES NEIGES': 'SNOW COLOSSUS', 'Sautez par-dessus les boules de neige': 'Jump over the snowballs',
   'LA RAFFINERIE DE SOUFRE': 'THE SULPHUR REFINERY', 'Les cuves débordent : ne tombez pas': 'The vats are overflowing: don\'t fall', 'LES CUVES OUBLIÉES': 'THE FORGOTTEN VATS', 'FOREUSE V-9': 'V-9 DRILLER', 'Quand le sol tremble, éloignez-vous': 'When the ground shakes, move away',
   'LES JARDINS DE DONNÉES': 'THE DATA GARDENS', 'Ici, le Nexus rêvait encore': 'Here, the Nexus could still dream', 'LES RACINES DU RÉSEAU': 'THE ROOTS OF THE NETWORK', 'PRISME JARDINIER': 'GARDENER PRISM', 'Glissez-vous entre les spirales': 'Slip between the spirals',
   'L\'ASCENSEUR ORBITAL': 'THE ORBITAL ELEVATOR', 'Les souffles vous portent : montez vers l\'orbite': 'The updrafts carry you: climb towards orbit', 'LES CONTREPOIDS': 'THE COUNTERWEIGHTS', 'FAUCON DE GARDE': 'GUARD FALCON', 'Il bombarde en passant : restez en mouvement': 'It bombs as it flies over: keep moving',
+  'UN PROBLÈME EST SURVENU': 'SOMETHING WENT WRONG', 'Votre partie est enregistrée : touchez Continuer': 'Your run is saved: tap Continue',
   'NIVEAU': 'LEVEL', 'UNIQUE': 'SINGLE', 'BATTEZ LE BOSS': 'BEAT THE BOSS',
   'LES TERRES DE BRAISE': 'THE EMBER LANDS', 'Atteignez le gardien à l\'est': 'Reach the guardian in the east', 'GARDIEN HEXACŒUR': 'HEXACORE GUARDIAN', 'HEXACŒUR': 'HEXACORE', 'Détruisez le noyau !': 'Destroy the core!', 'LE NOYAU SURCHAUFFE !': 'THE CORE IS OVERHEATING!',
   'LES CAVERNES DE GIVRE': 'THE FROST CAVERNS', 'Le sol gelé glisse, les stalactites tombent': 'Frozen ground slips, icicles fall', 'SENTINELLE CRYO': 'CRYO SENTINEL', 'CRYO': 'CRYO', 'Brisez son cœur de glace !': 'Shatter its heart of ice!', 'LA SENTINELLE SE FISSURE !': 'THE SENTINEL IS CRACKING!',
@@ -2136,7 +2223,7 @@ function passClear() { // fin d'un second niveau : ses quatre médailles sont co
   const got = (time <= LV.par ? 1 : 0) | (shards >= shardsTotal ? 2 : 0) | (secretsFound >= SECRETS.length ? 4 : 0) | (deaths ? 0 : 8);
   Object.assign(P, { bonus, record: false, ngNew: 0, skinNew: '', got, fresh: got & ~old, pay: bits(got & ~old) * MEDAL_PAY + (old ? 0 : 20) + cyc * 10 });
   save.two[sector] = old | got | 16; save.bank += P.pay; if (score > best) { best = score; localStorage.setItem('arcfall.best', best); P.record = true; }
-  save.run = { cyc, sec: sector + 1, ck: -1, score, ...equip(), runTime }; runLive = false; writeSave(); submitScore(`adv${save.diff}`, score); checkAch();
+  save.run = sector < LEVELS.length - 1 ? { cyc, sec: sector + 1, ck: -1, score, ...equip(), runTime } : null; runLive = false; writeSave(); submitScore(`adv${save.diff}`, score); checkAch();
   state = 'win'; stateT = 0; Music.play('win');
 }
 function sectorClear() {
@@ -2155,7 +2242,7 @@ function sectorClear() {
   const had = medals(); save.med[sector] |= got; save.bank += P.pay;
   for (const k of SKINS) if (k.ng ? P.ngNew === k.ng : k.need > had && k.need <= medals()) P.skinNew = k.name;
   if (score > best) { best = score; localStorage.setItem('arcfall.best', best); P.record = true; }
-  save.run = last ? null : { cyc, sec: sector, st: 1, ck: -1, score, ...equip(), runTime }; runLive = false; writeSave();
+  save.run = { cyc, sec: sector, st: 1, ck: -1, score, ...equip(), runTime }; runLive = false; writeSave();
   submitScore(`adv${save.diff}`, score); if (save.diff === 2) ach('hard'); if (hits === hits0) ach('boss0'); checkAch();
   state = 'win'; stateT = 0; Music.play('win');
   if (last) { const full = archN() >= ARCH_ALL; save.seen |= full ? 4 : 2; writeSave(); if (!noTalk) openStory(full ? 'truth' : 'end', () => { applyTheme(LV.theme); state = 'win'; stateT = 0; }); }
@@ -2520,7 +2607,8 @@ function titleDef() { // un grand bouton pour jouer, puis des tuiles
 // --- carte des secteurs : une image, les médailles et les archives de chacun
 function openMap() { helpFrom = 'title'; state = 'map'; menuOf = 'map'; menuSel = selSector; }
 let selStage = 0; // niveau choisi sur la carte ; le second s'ouvre une fois le boss du secteur battu
-const twoOpen = s => !!PASS[s] && unl() > s, selSt = () => selStage && twoOpen(selSector) ? 1 : 0, selLv = () => (selSt() ? PASS : LEVELS)[selSector];
+const twoOpen = s => !!PASS[s] && (s < LEVELS.length - 1 ? unl() > s : save.ngMax > save.cyc || (save.cyc > 0 && save.ngEnd >= save.cyc)), // 6-2 : une fois le Léviathan vaincu dans ce tour
+  selSt = () => selStage && twoOpen(selSector) ? 1 : 0, selLv = () => (selSt() ? PASS : LEVELS)[selSector];
 function pickSector(n) { if (n <= unl() && n !== selSector) { selSector = n; selStage = 0; applyTheme(LEVELS[n].theme); } }
 function pickStage() { if (!twoOpen(selSector)) { AU.sfx.hurt(); return; } selStage = 1 - selSt(); applyTheme(selLv().theme); }
 function mapDef() {
@@ -2598,11 +2686,11 @@ function menuDef() {
       { label: 'RECOMMENCER LE SECTEUR', act: restartSector },
       { label: 'MENU PRINCIPAL', act: goTitle },
     ] };
-    case 'win': return stateT < 2.5 ? null : { y: 178, items: stage || sector < LEVELS.length - 1 ? [
+    case 'win': return stateT < 2.5 ? null : { y: sector < LEVELS.length - 1 ? 178 : 175, gap: sector < LEVELS.length - 1 ? 14 : 13, items: sector < LEVELS.length - 1 ? [
       { label: stage ? `SECTEUR ${sector + 2} : ${LEVELS[sector + 1].name}` : `SECTEUR ${sector + 1}-2 : ${PASS[sector].name}`, act: nextSector },
       { label: `ATELIER — ◆ ${save.bank}`, gold: canBuy(), act: () => openShop('win') },
       { label: 'MENU PRINCIPAL', act: goTitle },
-    ] : [...(save.ngMax > cyc ? [{ label: `PARTIE +${cyc + 1}`, gold: true, act: () => { save.cyc = cyc + 1; selSector = 0; play(); } }] : []), { label: `ATELIER — ◆ ${save.bank}`, gold: canBuy(), act: () => openShop('win') }, { label: 'RETOUR AU TITRE', act: goTitle }] };
+    ] : [...(stage ? [] : [{ label: `SECTEUR 6-2 : ${PASS[sector].name}`, act: nextSector }]), ...(save.ngMax > cyc ? [{ label: `PARTIE +${cyc + 1}`, gold: true, act: () => { save.cyc = cyc + 1; selSector = 0; play(); } }] : []), { label: `ATELIER — ◆ ${save.bank}`, gold: canBuy(), act: () => openShop('win') }, { label: 'RETOUR AU TITRE', act: goTitle }] };
     case 'modes': return modesDef();
     case 'mend': return stateT < 1 ? null : { y: 170, gap: 13, items: [
       { label: 'PARTAGER MON RÉSULTAT', gold: true, act: shareResult },
@@ -2702,6 +2790,7 @@ function makeEnt(type, tx, ty, s) {
     case 'wing': return base(16, 12, { hp: 1, score: 120, dmg: 14, hy: ty * T, st0: 0, shootT: 0.9, am: s.am, ph: s.ph, gun: s.gun });
     case 'smine': return base(14, 14, { hp: 2, score: 150, dmg: 16, hy: ty * T, fuse: 0 });
     case 'gunship': return base(34, 22, { hp: 11, score: 600, dmg: 18, st0: 0, shootT: 1 });
+    case 'warden': return base(44, 44, { hp: 170, score: 6000, dmg: 20, st0: 0, shootT: 1.6, n: 0, rot: 0, spin: 0 });
     case 'cruiser': return base(84, 40, { hp: 130, score: 3000, dmg: 20, st0: 0, shootT: 1, n: 0 });
     case 'mini': return makeMini(base, s.kind, tx, ty);
   }
@@ -2803,6 +2892,7 @@ function respawn() {
     ents = ents.filter(e => e.type !== 'wave');
   }
   if (ship()) { p.w = p.h = 12; p.y = 32 * T; if (bossLocked) p.x = (ARENA + 3) * T; scroll = 0; }
+  for (const e of ents) if (e.type === 'warden' && e.st0 > 0) { Object.assign(e, { x: SPAWNS[e.id].tx * T, st0: 0, spin: 0, shootT: 1.6, hp: Math.min(e.max, e.hp + e.max * 0.15) }); ents = ents.filter(q => !q.summon); Music.play(LV.song); } // le veilleur regagne son poste
   roomReset();
   if (boss && boss.alive && !(save.assist && !mode && fails > 2)) { boss.hp = Math.min(boss.max, boss.hp + boss.max * 0.15); }
   if (save.assist && !mode && fails >= 2) { p.novas = Math.max(p.novas, 1); popup(p.x + 6, p.y - 8, 'AIDE : DÉGÂTS RÉDUITS', '#7dff8a'); }
@@ -2888,7 +2978,7 @@ function drawPools(cx, cy) { // voile d'eau, surface ondulante, rais de lumière
 // ---------------------------------------------------------------- vaisseau : niveau à défilement automatique
 const ship = () => !!LV.ship, shipY = 38 * T + 26 - H;
 let scroll = 0; // vitesse de défilement, en px/s ; nulle face au croiseur et au boss
-const holding = () => ents.some(e => e.type === 'cruiser' && e.alive && e.st0 > 0);
+const holding = () => ents.some(e => (e.type === 'cruiser' || e.type === 'warden') && e.alive && e.st0 > 0);
 function updateShip(p, dt) {
   p.rolled = p.crouch = p.onGround = p.jumping = false; p.w = p.h = 12; p.face = 1; p.t = (p.t || 0) + dt; p.anim = 0;
   p.rollE = Math.min(100, p.rollE + 22 * dt); p.dashT -= dt; scroll = approach(scroll, bossLocked || holding() ? 0 : 62, 90 * dt);
@@ -2930,6 +3020,7 @@ function updateFoe(e, dt, px, py, ex, ey, dist) { // ennemis de l'espace
   const fire = (a, sp, o) => ebul.push({ x: ex - 8, y: ey, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 3, dmg: 11, life: 4, ...o }), to = Math.atan2(py - ey, px - ex);
   if (e.type === 'wing') { e.st0 += dt; e.x -= 62 * dt; e.y = e.hy + Math.sin(e.st0 * 2.2 + (e.ph || 0)) * (e.am ?? 24); if (e.gun && e.x < cam.x + W && (e.shootT -= dt) <= 0) { e.shootT = 2.2; if (dist > 60) { fire(to, 125); AU.sfx.shot(); } } }
   else if (e.type === 'smine') { e.y = e.hy + Math.sin(e.t * 1.6) * 5; if (e.fuse > 0) { if ((e.fuse -= dt) <= 0) { e.alive = false; explode(ex, ey, 20); for (let i = 0; i < 8; i++) { const a = i * 0.785; ebul.push({ x: ex, y: ey, vx: Math.cos(a) * 95, vy: Math.sin(a) * 95, r: 3, dmg: 11, life: 1.6, col: '#ff8a5a' }); } } } else if (dist < 74 && !P.dead) { e.fuse = 0.7; AU.sfx.warn(); } }
+  else if (e.type === 'warden') updateWarden(e, dt, px, py, ex, ey, fire, to);
   else if (e.x < cam.x + W - 20 || e.st0 > 0) { // canonnière et croiseur : ils accompagnent l'écran
     const big = e.type === 'cruiser', out = !big && e.st0 > 9; e.st0 += dt; const gx = out ? cam.x + W + 200 : cam.x + W - (big ? 104 : 66) + Math.sin(e.st0 * 0.8) * 14; e.x += clamp((gx - e.x) * 2, -150, 260) * dt; if (e.x < gx) e.x = Math.max(e.x, cam.x + W * 0.5);
     const gy = big ? 31.5 * T + Math.sin(e.st0 * 0.9) * 46 : py - 10; e.vy = approach(e.vy, clamp((gy - e.y) * 1.4, big ? -60 : -42, big ? 60 : 42), 160 * dt); if (rectFree(e.x, e.y + e.vy * dt, e.w, e.h) || !rectFree(e.x, e.y, e.w, e.h)) e.y += e.vy * dt;
@@ -2941,6 +3032,33 @@ function updateFoe(e, dt, px, py, ex, ey, dist) { // ennemis de l'espace
     }
   }
 }
+// Veilleur des anneaux : trois boucliers tournent autour de son œil, on tire entre eux ; à mi-vie ils volent en éclats
+const WARDEN = { name: 'VEILLEUR DES ANNEAUX', sub: 'Tirez entre ses boucliers', col: '#ffd36b' };
+const wardenHot = e => !!e.max && e.hp < e.max * 0.45;
+function updateWarden(e, dt, px, py, ex, ey, fire, to) {
+  if (!(e.st0 > 0)) { if (e.x > cam.x + W + 10) return; hits0 = hits; Music.play(LV.bossSong); showBanner(WARDEN.name, 2.2, WARDEN.sub); AU.sfx.warn(); }
+  const hot = wardenHot(e); e.st0 += dt; e.rot += dt * (hot ? 2.4 : 0.95);
+  if (hot && !e.hot) { e.hot = true; e.shootT = 1.4; e.spin = 0; addShake(6); flash = 0.25; AU.sfx.slam(); showBanner('SES BOUCLIERS ONT CÉDÉ !', 1.8); for (let i = 0; i < 3; i++) { const a = e.rot + i * 2.094; explode(ex + Math.cos(a) * 32, ey + Math.sin(a) * 32, 18, true); } }
+  const gx = cam.x + W - 88 + Math.sin(e.st0 * 0.7) * 16, gy = 32 * T - 22 + Math.sin(e.st0 * (hot ? 1.15 : 0.8)) * 54;
+  e.x += clamp((gx - e.x) * 2, -170, 260) * dt; e.y += clamp((gy - e.y) * 2, -80, 80) * dt;
+  if (P.dead || e.st0 < 1.2) return;
+  if (e.spin > 0) { e.spin -= dt; if ((e.k = (e.k || 0) - dt) <= 0) { e.k = hot ? 0.11 : 0.15; e.sa = (e.sa || 0) + 0.46; for (let i = 0; i < 2; i++) ebul.push({ x: ex, y: ey, vx: Math.cos(e.sa + i * 3.1416) * 92, vy: Math.sin(e.sa + i * 3.1416) * 92, r: 3, dmg: 11, life: 5, col: '#ffd36b' }); AU.sfx.shot(); } return; }
+  if ((e.shootT -= dt) > 0) return;
+  const k = e.n++ % 4; e.shootT = hot ? 1.15 : 1.5;
+  if (k === 0) { for (let i = -2; i < 3; i++) fire(to + i * 0.19, 128); AU.sfx.shot(); }
+  else if (k === 1) e.spin = hot ? 2.1 : 1.5;
+  else if (k === 2) { const gap = Math.atan2(py - ey, px - ex) + (e.n % 8 < 4 ? 0.25 : -0.25); for (let i = 0; i < 22; i++) { const a = i / 22 * 6.2832; if (Math.abs(Math.atan2(Math.sin(a - gap), Math.cos(a - gap))) > 0.42) ebul.push({ x: ex, y: ey, vx: Math.cos(a) * 88, vy: Math.sin(a) * 88, r: 3, dmg: 11, life: 5, col: '#4ff0ff' }); } AU.sfx.laser(); } // anneau percé : l'ouverture est près du vaisseau
+  else if (ents.filter(q => q.summon).length < 4) for (let i = 0; i < (hot ? 4 : 3); i++) { const m = makeEnt('wing', 0, 0, { am: 44, ph: -i * 0.6 }); m.x = cam.x + W + 30 + i * 26; m.hy = m.y = clamp(py, 28 * T, 36 * T); m.hp = 3; m.summon = true; ents.push(m); }
+}
+function drawWarden(e, X, Y, x, y, wh) {
+  const A = drawWarden.art ||= {
+    eye: mkSprite(52, 52, c => { for (const [r, col] of [[24, '#120b1c'], [22.5, '#5a6a8c'], [20, '#c8d8e8'], [17, '#7a8cac'], [14, '#141a30']]) { c.fillStyle = col; c.beginPath(); c.arc(26, 26, r, 0, 7); c.fill(); } for (let i = 0; i < 8; i++) { const a = i * 0.785; c.fillStyle = i % 2 ? '#ffd36b' : '#2a3450'; c.fillRect(26 + Math.cos(a) * 18 - 1.5, 26 + Math.sin(a) * 18 - 1.5, 3, 3); } c.fillStyle = 'rgba(255,255,255,0.5)'; c.beginPath(); c.arc(20, 14, 4, 0, 7); c.fill(); }),
+    sh: mkSprite(30, 52, c => { const arc = (r, w, col, k = 0) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.arc(-14, 26, r, -0.6 + k, 0.6 - k); c.stroke(); }; arc(33, 12, '#120b1c', -0.03); arc(33, 9, '#8a6a2a'); arc(34.5, 5, '#e8c05a'); arc(37, 1.6, '#fff4c8', 0.04); arc(30, 1.6, '#4ff0ff', 0.12); }) };
+  const hot = wardenHot(e), dx = e.x - x, dy = e.y - y, pul = 0.5 + Math.sin(clock * (hot ? 12 : 4)) * 0.5; putSpr(A.eye, X, Y, wh, 0, dx, dy);
+  g.fillStyle = hot ? '#ff4f3a' : '#ffb43d'; const lx = X - dx + clamp((P.x - X) / 40, -4, 4), ly = Y - dy + clamp((P.y - Y) / 26, -4, 4); g.beginPath(); g.arc(lx, ly, 7 + pul * 1.5, 0, 7); g.fill(); g.fillStyle = '#fffbe0'; g.beginPath(); g.arc(lx - 1, ly - 1, 3, 0, 7); g.fill();
+  if (!hot) for (let i = 0; i < 3; i++) { const a = e.rot + i * 2.094; putSpr(A.sh, X + Math.cos(a) * 29, Y + Math.sin(a) * 29, false, a, dx, dy); if (e.shT > 0) glowAt(X + Math.cos(a) * 34, Y + Math.sin(a) * 34, 26, '#fff4c8', 0.8); }
+  glowAt(X, Y, hot ? 90 : 62, hot ? '#ff6a3a' : '#ffd36b', 0.7 + pul * 0.3); if (e.shT > 0) e.shT -= 1 / 60;
+}
 function drawFoe(e, x, y) {
   const wh = e.hitT > 0.03, Q = drawFoe.art ||= {
     wing: mkSprite(26, 20, c => { plate(c, [[12, 1], [22, 3], [24, 10], [14, 9]], '#8a5ad0'); plate(c, [[12, 19], [22, 17], [24, 10], [14, 11]], '#5a3aa0'); plate(c, [[2, 10], [12, 5], [23, 8], [23, 12], [12, 15]], '#d0b0ff'); c.fillStyle = '#ff5a7a'; c.fillRect(7, 8, 5, 4); c.fillStyle = '#ffe0e8'; c.fillRect(8, 9, 2, 2); }),
@@ -2949,7 +3067,8 @@ function drawFoe(e, x, y) {
     mine: mkSprite(24, 24, c => { c.strokeStyle = '#120b1c'; c.lineWidth = 5; for (let i = 0; i < 4; i++) { const a = i * 0.785; c.beginPath(); c.moveTo(12 - Math.cos(a) * 9, 12 - Math.sin(a) * 9); c.lineTo(12 + Math.cos(a) * 9, 12 + Math.sin(a) * 9); c.stroke(); } c.strokeStyle = '#a9b8e0'; c.lineWidth = 2.5; for (let i = 0; i < 4; i++) { const a = i * 0.785; c.beginPath(); c.moveTo(12 - Math.cos(a) * 9, 12 - Math.sin(a) * 9); c.lineTo(12 + Math.cos(a) * 9, 12 + Math.sin(a) * 9); c.stroke(); } const q = c.createRadialGradient(9, 8, 1, 12, 12, 8); q.addColorStop(0, '#dfe8ff'); q.addColorStop(0.5, '#617096'); q.addColorStop(1, '#1f2438'); c.fillStyle = q; c.beginPath(); c.arc(12, 12, 7, 0, 7); c.fill(); }),
   };
   const X = e.x + e.w / 2, Y = e.y + e.h / 2, put = (s, a = 0) => putSpr(s, X, Y, wh, a, e.x - x, e.y - y), jet = (dx, l) => { const L = l + Math.sin(clock * 45 + e.t) * 2; for (const [k, c] of [[1, '#c04aff'], [0.6, '#ffd0ff']]) { g.fillStyle = c; g.beginPath(); g.moveTo(X - e.x + x + dx, Y - e.y + y - 3 * k); g.lineTo(X - e.x + x + dx + L * k, Y - e.y + y); g.lineTo(X - e.x + x + dx, Y - e.y + y + 3 * k); g.fill(); } glowAt(X + dx, Y, l * 2.6, '#c04aff', 0.6); };
-  if (e.type === 'wing') { jet(11, 7); put(Q.wing, Math.cos(e.st0 * 2.2 + (e.ph || 0)) * -0.25); glowAt(X - 3, Y, 16, '#ff5a7a', 0.6); }
+  if (e.type === 'warden') drawWarden(e, X, Y, x, y, wh);
+  else if (e.type === 'wing') { jet(11, 7); put(Q.wing, Math.cos(e.st0 * 2.2 + (e.ph || 0)) * -0.25); glowAt(X - 3, Y, 16, '#ff5a7a', 0.6); }
   else if (e.type === 'smine') { const hot = e.fuse > 0 && Math.floor(clock * 16) % 2; put(Q.mine, e.t * 0.6); g.fillStyle = hot ? '#fff' : '#ff3d6a'; g.fillRect(x + 5, y + 5, 4, 4); glowAt(X, Y, hot ? 60 : 22, '#ff3d6a', hot ? 1 : 0.6); }
   else { const big = e.type === 'cruiser'; jet(big ? 52 : 20, big ? 20 : 12); put(big ? Q.big : Q.gun); glowAt(X - (big ? 18 : 1), Y, big ? 50 : 26, big ? '#ff5a7a' : '#ffb43d', 0.8); if (e.shootT < 0.35 && e.st0 > 1) glowAt(e.x, Y, 34, '#ffd36b', 0.9); if (big && e.max) { g.fillStyle = '#120b1c'; g.fillRect(x + 6, y - 14, 72, 5); g.fillStyle = '#ff6a9a'; g.fillRect(x + 7, y - 13, 70 * Math.max(0, e.hp) / e.max, 3); } }
 }
@@ -3032,7 +3151,7 @@ function updatePlayer(dt) {
   p.coyote = p.onGround ? 0.12 : p.coyote - dt;
   p.jbuf = pressed.jump && (!wet || inp.down) ? 0.14 : p.jbuf - dt;
   if (p.jbuf > 0 && p.coyote > 0) {
-    const under = tget(Math.floor((p.x + p.w / 2) / T), Math.floor((p.y + p.h + 1) / T));
+    const uy = Math.floor((p.y + p.h + 1) / T), uL = tget(Math.floor(p.x / T), uy), uR = tget(Math.floor((p.x + p.w - 0.01) / T), uy), under = isSolid(uL) || isSolid(uR) ? EMPTY : uL === ONEWAY || uR === ONEWAY ? ONEWAY : EMPTY; // même au bord de la plaque
     if ((inp.down || p.crouch) && under === ONEWAY) { p.drop = 0.25; p.y += 2; if (p.crouch && setHeight(p, 22)) p.crouch = false; }
     else {
       if (p.crouch && setHeight(p, 22)) p.crouch = false;
@@ -3142,7 +3261,7 @@ function doNova() {
 }
 
 // ---------------------------------------------------------------- ennemis
-const SPACE = ['wing', 'smine', 'gunship', 'cruiser'];
+const SPACE = ['wing', 'smine', 'gunship', 'cruiser', 'warden'];
 const isEnemy = e => ['crawler', 'drone', 'turret', 'hopper', 'wave', 'icicle', 'bomber', 'shield', 'sniper', 'kami', 'jelly', 'mini', ...SPACE].includes(e.type);
 function onView(e) { return e.x + e.w > cam.x + VL && e.x < cam.x + VR && e.y + e.h > cam.y + VT && e.y < cam.y + VB; } // visible, marges comprises
 function onScreen(e, m = 0) { return e.x + e.w > cam.x - m && e.x < cam.x + W + m && e.y + e.h > cam.y - m && e.y < cam.y + H + m; }
@@ -3156,6 +3275,7 @@ function damageEnt(e, d) {
     if (e.type === 'pod') { openPod(e); return; }
     if (e.type === 'kami') { killed(); kamiBoom(e); return; }
     if (e.type === 'mini') miniDead(e);
+    if (e.type === 'warden') { flash = 0.4; addShake(9); for (let i = 0; i < 9; i++) explode(e.x + R(-14, 58), e.y + R(-14, 58), 28, true); ebul.length = 0; for (const o of ents) if (o.summon) o.alive = false; dropPickup(e.x + 10, e.y + 20, 'life'); dropPickup(e.x + 34, e.y + 20, 'health'); Music.play(LV.song); if (hits === hits0) ach('boss0'); }
     if (e.type === 'cruiser') { for (let i = 0; i < 5; i++) explode(e.x + R(0, e.w), e.y + R(0, e.h), 26, true); dropPickup(e.x + 20, e.y + 20, 'health'); dropPickup(e.x + 60, e.y + 20, 'life'); }
     if (e.type !== 'icicle') killed(); if (e.elite) eliteDead(e);
     score += e.score; popup(e.x + e.w / 2, e.y, '' + e.score, '#ffd36b');
@@ -3262,7 +3382,7 @@ function updateEnt(e, dt) {
       e.vx = approach(e.vx, dist < 170 && !P.dead ? Math.sign(px - ex) * 34 * k : Math.sin(e.t * 0.7) * 12, 120 * dt); e.vy = clamp((hy - e.y) * 1.4, -40, 40) - k * 14 + 7; if (top !== null && e.y < top + 5) e.vy = Math.max(e.vy, 12);
       moveBody(e, dt, false); if (e.shock > 0) { e.shock -= dt; if (dist < 40 && !P.dead) hurtPlayer(14, ex); } else if (e.st0 > 2.9) { e.shock = 0.45; e.st0 = 0; AU.sfx.tink(); } else if (dist > 150) e.st0 = Math.min(e.st0, 1.6); break;
     }
-    case 'wing': case 'smine': case 'gunship': case 'cruiser': if (!e.max) e.max = e.hp; updateFoe(e, dt, px, py, ex, ey, dist); if (!e.alive) return; break;
+    case 'wing': case 'smine': case 'gunship': case 'cruiser': case 'warden': if (!e.max) e.max = e.hp; updateFoe(e, dt, px, py, ex, ey, dist); if (!e.alive) return; break;
     case 'mini': updateMini(e, dt); if (!e.alive || e.st === 'wait' || e.st === 'in') return; break;
     case 'pod': { e.y = e.by + Math.sin(e.t * 2) * 3; break; }
     case 'shard': {
@@ -3296,6 +3416,10 @@ function updateEnt(e, dt) {
 }
 // le bouclier arrête les tirs venus de face ; il finit par céder, et l'arc passe au travers
 function guarded(e, b) {
+  if (e.type === 'warden') { // un bouclier ne laisse passer qu'un quart des dégâts
+    if (wardenHot(e) || !(e.st0 > 0)) return false; const a = Math.atan2(b.y - e.y - 22, b.x - e.x - 22) - e.rot, k = Math.abs(Math.atan2(Math.sin(a * 3), Math.cos(a * 3))) / 3; if (k > 0.6) return false;
+    e.shT = 0.08; AU.sfx.tink(); spark(b.x, b.y, '#ffd36b', 3); e.hp = Math.max(1, e.hp - b.dmg * 0.25); return true;
+  }
   if (e.type !== 'shield' || e.sh <= 0 || b.vx * e.dir >= 0 || Math.abs(b.vy) > Math.abs(b.vx) * 1.4) return false;
   e.sh -= b.dmg; e.shT = 0.1; AU.sfx.tink(); spark(b.x, b.y, '#8fd8ff', 3);
   if (e.sh <= 0) { popup(e.x + 7, e.y - 4, 'BOUCLIER BRISÉ', '#8fd8ff'); for (let i = 0; i < 14; i++) part(e.x + 7 + e.dir * 10, e.y + 10, R(-120, 120), R(-160, 20), 0.5, '#8fd8ff', 2, true, 400); }
@@ -4010,7 +4134,7 @@ function drawEntHD(e, x, y) { // renvoie vrai si l'ennemi a été dessiné ici
       for (const [o, c] of [[1.5, '#1a0c24'], [0, '#b04a98']]) { g.fillStyle = C(c); g.beginPath(); g.ellipse(X, Y + 2, w + o, 9 - k + o, 0, Math.PI, 0); g.lineTo(X + w + o, Y + 4 + o); g.lineTo(X - w - o, Y + 4 + o); g.fill(); } g.fillStyle = C(col); g.beginPath(); g.ellipse(X, Y + 1, w * 0.6, 5, 0, Math.PI, 0); g.fill(); g.fillStyle = '#fff'; g.fillRect(X - 5 | 0, Y - 5 | 0, 3, 2);
       if (e.shock > 0) { g.strokeStyle = '#fff6b0'; g.lineWidth = 1; for (let i = 0; i < 7; i++) { const a = i * 0.9 + clock * 9; g.beginPath(); g.moveTo(X + Math.cos(a) * 11, Y + Math.sin(a) * 11); g.lineTo(X + Math.cos(a + 0.2) * 24, Y + Math.sin(a + 0.2) * 24); g.lineTo(X + Math.cos(a - 0.1) * 38, Y + Math.sin(a - 0.1) * 38); g.stroke(); } } glowAt(e.x + 9, e.y + 9, e.shock > 0 ? 80 : 32, col, 0.8); return true;
     }
-    case 'wing': case 'smine': case 'gunship': case 'cruiser': drawFoe(e, x, y); return true;
+    case 'wing': case 'smine': case 'gunship': case 'cruiser': case 'warden': drawFoe(e, x, y); return true;
     case 'mini': if (!e.under) drawMini(e, x, y); return true;
     case 'pod': {
       const col = { weapon: '#ffb43d', health: '#7dff8a', nova: '#ffffff', life: '#ff8a3d' }[e.content]; g.fillStyle = C('#120b1c'); g.beginPath(); g.ellipse(x + 8, y + 8, 9, 10, 0, 0, 7); g.fill(); g.fillStyle = C('#465270'); g.beginPath(); g.ellipse(x + 8, y + 8, 8, 9, 0, 0, 7); g.fill(); g.fillStyle = C('#a9b8e0'); g.beginPath(); g.ellipse(x + 6, y + 5, 4, 4, 0, 0, 7); g.fill(); g.fillStyle = '#fff'; g.fillRect(x + 4, y + 3, 2, 2);
@@ -4129,14 +4253,15 @@ function update(dt) {
     s.found = true; secretsFound++; score += 1000; AU.sfx.power(); const bit = 1 << SECRETS.indexOf(s), neu = !mode && !stage && !(save.arch[sector] & bit); if (neu) { save.arch[sector] |= bit; writeSave(); checkAch(); }
     showBanner('ZONE SECRÈTE !', neu ? 3 : 2, neu ? `Archive ${archN()} / ${ARCH_ALL} retrouvée : à lire dans la Collection` : `${secretsFound} / ${SECRETS.length}`);
   }
-  for (const q of DEEPS) if (!q.found && overlap({ x: q.x * T, y: (q.y + 6) * T, w: q.w * T, h: q.h * T }, P)) { q.found = true; score += 500; AU.sfx.check(); showBanner('GALERIES PROFONDES', 3.2, q.name); }
+  for (const q of DEEPS) if (!q.found && (q.sky ? P.onGround && q.boxes.some(([x, y, w, h]) => overlap({ x: x * T, y: y * T, w: w * T, h: h * T }, P)) : overlap({ x: q.x * T, y: (q.y + 6) * T, w: q.w * T, h: q.h * T }, P))) { q.found = true; score += 500; AU.sfx.check(); showBanner(q.sky ? 'VOIE HAUTE' : 'GALERIES PROFONDES', 3.2, q.name); }
   Music.deep(DEEPS.length > 0 && P.y > 46 * T);
   updateRoom(); if (wave && mode === 'surv') updateWave(dt);
   // déclenchement du boss
   if (EXIT && !winT && !P.dead && Math.abs(P.x + 6 - EXIT.x * T - 8) < 20 && P.y > (EXIT.gy - 6) * T) { // portail franchi
     winT = 1.1; P.inv = 9; flash = 0.3; AU.sfx.power(); for (let i = 0; i < 40; i++) { const a = i / 40 * 6.28; part(EXIT.x * T + 8 + Math.cos(a) * 36, (EXIT.gy - 3) * T + Math.sin(a) * 36, -Math.cos(a) * 60, -Math.sin(a) * 60, 0.7, i % 2 ? '#ffd8ff' : '#4ff0ff', 3, true); }
   }
-  if (!EXIT && !bossLocked && (ship() ? cam.x >= ARENA * T : P.x > (ARENA + 2) * T && P.y > 24 * T) && !P.dead) { // pas depuis le toit, accessible en double saut
+  if (ship() && stage) { if (!winT && !P.dead && cam.x >= ARENA * T) { winT = 1.1; P.inv = 9; flash = 0.3; AU.sfx.power(); } } // sortie des anneaux
+  else if (!EXIT && !bossLocked && (ship() ? cam.x >= ARENA * T : P.x > (ARENA + 2) * T && P.y > 24 * T) && !P.dead) { // pas depuis le toit, accessible en double saut
     lockArena();
     addShake(6); AU.sfx.slam(); spawnBoss(); talkBoss();
   }
@@ -4527,6 +4652,7 @@ function renderHUD(cx, cy) {
     txt(LV.boss.short, W / 2, H - 16, 6, LV.boss.eye[0], 'center');
     bar(W / 2 - 80, H - 11, 160, 5, boss.hp / boss.max, LV.boss.eye[boss.phase === 2 ? 1 : 0]);
   }
+  const wd = ship() && ents.find(e => e.type === 'warden' && e.alive && e.st0 > 0 && e.max); if (wd) { txt(WARDEN.name, W / 2, H - 16, 6, WARDEN.col, 'center'); bar(W / 2 - 60, H - 11, 120, 4, wd.hp / wd.max, WARDEN.col); }
   const mb = ROOM && ROOM.st === 'fight' && ents.find(e => e.type === 'mini'); if (mb) { txt(MINIS[mb.kind].name, W / 2, H - 16, 6, MINIS[mb.kind].col, 'center'); bar(W / 2 - 60, H - 11, 120, 4, mb.hp / mb.max, MINIS[mb.kind].col); }
   }));
   if (banner && state === 'play') {
@@ -4727,6 +4853,8 @@ function hatchTip(dt) {
   hatchT = h ? 1.6 : hatchT - dt; if (h) hatchAt = h;
   return hatchT > 0 && HATCHES.includes(hatchAt) && !hatchAt.q.found && y < hatchAt.y + 1 ? HATCH_TIP : null;
 }
+const SKY_TIP = { k: 'Souffle : sautez sur la plaque pour prendre la voie haute', t: 'Souffle : sautez sur la plaque pour prendre la voie haute' };
+function skyTip() { const x = (P.x + 6) / T, y = (P.y + P.h) / T; return DEEPS.some(q => q.sky && !q.found && q.lifts.some(l => x > l.x - 4 && x < l.x + 5 && Math.abs(y - l.gy) < 1)) ? SKY_TIP : null; }
 function updateTuto(dt) {
   let cur = null;
   if (save.tuto && !mode && sector === 0 && !stage && !bossLocked && !P.dead) TUTO.forEach((q, i) => {
@@ -4734,7 +4862,7 @@ function updateTuto(dt) {
     if (q.ok()) { if (x >= q.x0 - 1 || i > 1) { save.tut |= 1 << i; writeSave(); } return; }
     if (!cur && x >= q.x0 && x <= q.x1 && (!q.y || P.y > q.y * T) && (!q.when || q.when())) cur = q;
   });
-  if (!cur && save.tuto && !bossLocked && !P.dead) cur = hatchTip(dt) || gateTip();
+  if (!cur && save.tuto && !bossLocked && !P.dead) cur = hatchTip(dt) || gateTip() || skyTip();
   if (cur) tip = cur; tipA = clamp(tipA + (cur ? 4 : -4) * dt, 0, 1); if (!tipA) tip = null;
 }
 const tipText = () => padOn ? tip.p || tip.k : touch.on ? tip.t : tip.k;
@@ -4912,7 +5040,7 @@ function renderWin() {
     const x = W / 2 + (i - 1.5) * 56, own = md[sector] >> i & 1, fresh = P.fresh >> i & 1; medalIcon(i, own, x, 127, 14);
     txt(m.n, x, 139, 5, own ? '#ffd36b' : '#5f6b8c', 'center'); if (fresh) txt('NOUVELLE', x, 146, 4.5, '#4ff0ff', 'center');
   });
-  const news = [P.pay ? `+ ◆ ${P.pay}` : '', P.skinNew ? `ARMURE ${P.skinNew} DÉBLOQUÉE` : '', P.ngNew ? `PARTIE +${P.ngNew} OUVERTE` : '', P.record ? 'NOUVEAU RECORD !' : '', last && !P.ngNew ? 'Merci d\'avoir joué !' : ''].filter(Boolean).join('  ·  ');
+  const news = [P.pay ? `+ ◆ ${P.pay}` : '', P.skinNew ? `ARMURE ${P.skinNew} DÉBLOQUÉE` : '', P.ngNew ? `PARTIE +${P.ngNew} OUVERTE` : '', P.record ? 'NOUVEAU RECORD !' : '', (last && !P.ngNew) || (stage && sector === LEVELS.length - 1) ? 'Merci d\'avoir joué !' : ''].filter(Boolean).join('  ·  ');
   if (news) txt(news, W / 2, 160, 7, '#4ff0ff', 'center', '#4ff0ff');
   drawMenu();
 }
@@ -4922,14 +5050,24 @@ state = 'title'; stateT = 0; cam = { x: 0, y: 0 }; time = 0;
 let clock = 0;
 let last = performance.now(), acc = 0;
 const STEP = 1 / 60;
+let crashN = 0, crashT = -9; // une erreur ne doit pas figer le jeu : l'image suivante est toujours demandée
 function frame(now) {
+  requestAnimationFrame(frame);
+  try { step(now); } catch (e) { recover(e); }
+}
+function recover(e) {
+  if (window.console) console.error(e);
+  crashN = clock - crashT < 2 ? crashN + 1 : 1; crashT = clock; acc = 0; for (const c of [g, gg, out]) { for (let i = 0; i < 12; i++) c.restore(); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.setLineDash([]); }
+  if (crashN < 30) return; crashN = 0; // l'erreur revient à chaque image : retour au titre, la partie enregistrée est intacte
+  try { story = null; grab = null; mode = null; wave = null; AU.arc(false); goTitle(); toast('UN PROBLÈME EST SURVENU', 'Votre partie est enregistrée : touchez Continuer'); } catch (x) { location.reload(); }
+}
+function step(now) {
   if (state === 'play' && save.q === 0 && !lowQ && !document.hidden) { slowT = Math.max(0, slowT + (now - last > 24 ? 1 : -0.5)); if (slowT > 150) lowQ = true; } // appareil lent : on allège la lumière
   const fdt = Math.min(0.1, (now - last) / 1000); acc += fdt; clock += Math.min(0.1, (now - last) / 1000); last = now;
   while (acc >= STEP) { readInput(); update(STEP); acc -= STEP; }
   if (innerWidth !== viewW || innerHeight !== viewH) resize(); // barre d'adresse apparue ou repliée, rotation
   if (upright() && state === 'play') window.__nativePause();
   render(); shift(0, -HY0, () => drawToast(fdt)); if (upright()) drawRotate();
-  requestAnimationFrame(frame);
 }
 applyOpts(); Music.play('title'); sendSpeed();
 { const n = checkAch(true), got = ACH.filter(a => save.ach[a.k]).map(a => a.k); if (got.length) nativeCall('unlock', got.join(',')); // une partie transférée arrive avec des succès que Google ne connaît pas
@@ -4944,7 +5082,7 @@ window.__arcfall = { AU, Music, pick(l) { const i = menuDef().items.findIndex(t 
   get sector() { return sector; }, get route() { return ROUTE.slice(); }, get room() { return ROOM; }, get secrets() { return SECRETS; }, get hatches() { return HATCHES; }, get deeps() { return DEEPS; }, get lifts() { return LIFTS; }, get LH() { return LH; }, get checks() { return CHECKS; }, spawn(t, x, y, o = {}) { const e = makeEnt(t, x, y, o); ents.push(e); return e; }, mortal() { P.inv = 0; P.hp = P.maxhp = 100; }, get view() { return { VL, VR, VT, VB, S, OX, OY, HX0, HY0, cw: cvs.width, ch: cvs.height }; }, get arena() { return ARENA; }, get LW() { return LW; },
   get menu() { const m = menuDef(); return m && { y: m.y, gap: m.gap || 14, sel: menuSel, items: m.items.map(i => i.label) }; },
   get save() { return { ...save }; }, set(o) { Object.assign(save, o); writeSave(); applySkin(); }, win() { sectorClear(); }, get inp() { return { ...inp }; }, get padOn() { return padOn; }, get aimT() { return aimT; }, get tip() { return tipA > 0.5 && tip ? tipText() : null; }, get deaths() { return deaths; }, get pbul() { return pbul; },
-  tile: (x, y) => tget(x, y),
+  tile: (x, y) => tget(x, y), get bands() { return [levelB, backB]; }, get decor() { return [LIGHTS, WATER, FALLS, TUFTS]; },
   warp(tx, ty) { P.x = tx * T; P.y = ty * T - P.h; snapCam(); },
   god() { P.maxhp = P.hp = 99999; P.inv = 1e9; },
   tr, get miss() { return [...trMiss]; }, get lang() { return LANG; }, get grab() { return grab && grab.a; }, get kb() { return KB; }, get pad() { return PAD; }, get EN() { return EN; },
