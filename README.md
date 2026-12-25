@@ -9,7 +9,7 @@ le jeu est dans l'app et se joue hors ligne, en plein écran et en paysage.
 ## État
 
 Phase de test, sans compte Apple Developer : GitHub compile un **IPA non signé**, que les testeurs installent avec
-**LiveContainer**, SideStore ou AltStore. Version du jeu embarquée : **1.95**.
+**LiveContainer**, SideStore ou AltStore. Version du jeu embarquée : **1.101**.
 
 Par rapport à la version Android, il n'y a ni classements en ligne ni succès Google Play Jeux.
 La partie jouée dans Safari ne suit pas toute seule : la copier avec *Options → Transférer ma partie*.
